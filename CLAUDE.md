@@ -219,6 +219,16 @@ applies Negev operating rules deterministically (stale-deal, overdue-task,
 wire-watch flags). Composer model: haiku. Shares credentials, HTTP helpers, and
 the SQLite ledger file with `email_pipeline_sync.py` (imported as `eps`).
 
+- **New activity is ONE line PER DEAL, never one per email.** `summarize_deal_activity`
+  makes one Sonnet call per pipeline (`DIGEST_SUMMARY_MODEL`) over every engagement on
+  each deal in the window -- email subject + the NEW part of the body (`hs_email_text`,
+  quoted history cut by `_strip_quoted`), notes, calls, meetings, tasks -- and writes a
+  1-2 sentence "what happened / who is waiting on whom" narrative, followed by a muted
+  count line (`activity_counts`). CRM content is fenced as untrusted data. A deal the
+  model skips, a failed call, or a deal past the `DIGEST_SUMMARY_PAYLOAD_CHARS` cap gets
+  the deterministic `fallback_deal_summary` (distinct thread topics) -- a deal is never
+  dropped. Narratives are stored in `data["deal_summaries"]`, keyed by deal id.
+
 - Scheduler: daily **06:45 Israel (03:45 UTC)** via APScheduler. Manual:
   `/digest/trigger` (`?dry_run=&sync=`), `/digest/status` for the last-run
   outcome. CLI: `python daily_pipeline_digest.py [--since YYYY-MM-DD] [--dry-run]`.
@@ -798,6 +808,8 @@ Fireflies polling: `POLL_INTERVAL_MINUTES` (default 5 in code, **set to 60 on Ra
 Weekly Pulse Teams: `PULSE_SKIP_CHAT_TYPES` (chat kinds never read; `meeting` for join/leave noise, `unknownFutureValue` for memberless pseudo-chats that always 403). Paging: `PULSE_CHAT_PAGE_LIMIT` (pages of chats per user, default 6) and `PULSE_MESSAGE_PAGE_LIMIT` (pages of messages per chat or channel, default 4). Graph caps `$top` at 50 on `/chats`, `/messages` and `/channels`, so these bound how far `_pulse_graph_collect` follows `@odata.nextLink`. Hitting a limit is LOGGED, never silent.
 
 Weekly Pulse: `PULSE_MAX_INPUT_CHARS` (per-call input ceiling, default 80000 ~= 20K tokens), `PULSE_MAX_CHUNKS` (calls per pass, default 12 -- a cost bound; exceeding it logs exactly how many items go unanalyzed, never silent), `PULSE_RATE_LIMIT_SECONDS` (pause between Claude calls, default 65 -- sized for a 30K input TPM ceiling). All three are read in [config.py](config.py); set `PULSE_RATE_LIMIT_SECONDS=0` and raise `PULSE_MAX_INPUT_CHARS` if the account moves to a higher tier, which is the single biggest lever on pulse wall-clock (~3 min of the run is pauses).
+
+Daily pipeline digest: optional `DIGEST_SUMMARY_MODEL` (per-deal narrative model, default claude-sonnet-4-6), `DIGEST_DEAL_SUMMARY` (`false` = deterministic topic lines only, no model call), `DIGEST_EXCERPT_CHARS` (email body chars per activity, default 700), `DIGEST_DEAL_BLOCK_CHARS` (per-deal prompt cap, default 5000), `DIGEST_SUMMARY_PAYLOAD_CHARS` (whole-prompt cap, default 120000; deals past it get the fallback line, logged).
 
 Read/Learn: optional `LEARN_LOOKBACK_DAYS` (trailing window for normal/cron runs, default 14; read/unread agnostic), `LEARN_CONCURRENCY`, `LEARN_CURRENCY_CHECK`, `LEARN_YT_ATTEMPTS` (YouTube caption attempts on a TRANSIENT error, default 3) / `LEARN_YT_RETRY_WAIT` (backoff seconds, default 2), `YT_PROXY_URL` (HTTP proxy for ALL YouTube traffic -- captions + YouTube yt-dlp, never X; read at call time; unset = direct, which fails while YouTube blocks Railway's IP), resolver keys `XAI_API_KEY` / `SPOKEN_API_KEY` / `JINA_API_KEY` (read at call time; absent = degrade, never fabricate).
 
