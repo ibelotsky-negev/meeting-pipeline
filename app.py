@@ -4181,7 +4181,7 @@ def corrections_delete():
 
 @app.route("/version", methods=["GET"])
 def version():
-    return jsonify({"version": "2.39.0-digest-deal-narrative", "deployed": "2026-12-01"})
+    return jsonify({"version": "2.39.1-email-sync-dedupe-cache", "deployed": "2026-12-01"})
 
 
 @app.route("/config", methods=["GET"])
@@ -4249,7 +4249,7 @@ def test_pipeline():
     """Dry-run: fetch transcript, extract intelligence, test To-Do API, report pass/fail."""
     import time as _time
     import traceback as _tb
-    results = {"version": "2.39.0-digest-deal-narrative", "steps": {}}
+    results = {"version": "2.39.1-email-sync-dedupe-cache", "steps": {}}
     try:
         # Step 1: Fetch recent transcript
         t0 = _time.time()

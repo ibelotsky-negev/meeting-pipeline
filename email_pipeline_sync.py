@@ -542,7 +542,7 @@ def scan_mailbox(mailbox: str, roster: dict, since: str, until: str, caps_hit: l
 #  HUBSPOT DEDUPE CHECKER
 # ======================================================================
 
-_contact_engagements_cache = {}
+_contact_engagements_cache = {}  # per run: run_sync clears it
 
 
 def get_contact_email_engagements(contact_id: str) -> list:
@@ -916,6 +916,10 @@ def run_sync(since: str, until: str, mailboxes: list, dry_run: bool, send_report
     window = f"{since} .. {until}"
     logger.info(f"Run {run_id} starting: window {window}, mailboxes {mailboxes}, dry_run={dry_run}")
 
+    # The daily job runs inside the long-lived web process, so a cache left by
+    # an earlier run would hide every email HubSpot's own Outlook logging
+    # created since -- and the dedupe would then log a second copy of it.
+    _contact_engagements_cache.clear()
     conn = ledger_connect()
     roster = build_roster()
     if not roster:
