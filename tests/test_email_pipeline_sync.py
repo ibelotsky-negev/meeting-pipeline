@@ -352,6 +352,30 @@ def test_run_sync_partial_retry_keeps_routed_pipeline(ledger, monkeypatch):
     assert stats["repaired"] == 1
 
 
+def test_run_sync_drops_engagement_cache_from_previous_run(ledger, monkeypatch):
+    # The daily job runs inside the long-lived web process. A contact's email
+    # list cached by an EARLIER run must not hide an engagement that HubSpot's
+    # own Outlook logging created since -- otherwise Sara logs a duplicate
+    # (2026-11-30: native copy on the Palomar deal, Sara's on the Ariadne one).
+    msg = _two_pipeline_msg()
+    entry = msg["matched_contacts"]["anna@tetrad.vc"]
+    eps._contact_engagements_cache["c1"] = []  # stale: fetched before the native log
+    monkeypatch.setattr(eps, "build_roster", lambda: {"anna@tetrad.vc": entry})
+    monkeypatch.setattr(eps, "scan_mailbox", lambda *a: {msg["internet_message_id"]: msg})
+    monkeypatch.setattr(eps, "classify_email", lambda m: ("DEAL_RELEVANT", "x", "ariadne"))
+    assoc = {("contacts", "emails"): ["555"], ("emails", "deals"): ["dp", "da"]}
+    monkeypatch.setattr(eps, "get_associated_ids", lambda f, i, t: assoc.get((f, t), []))
+    monkeypatch.setattr(eps, "hubspot_request", lambda *a, **k: {"results": [
+        {"id": "555", "properties": {"hs_email_message_id": msg["internet_message_id"]}}]})
+    logged = []
+    monkeypatch.setattr(eps, "log_email_to_hubspot",
+                        lambda m, pipeline_key=None: logged.append(pipeline_key) or ("777", []))
+    stats = eps.run_sync("2026-11-28", "2026-12-02", ["bk@negevlabs.com"],
+                         dry_run=False, send_report=False)
+    assert logged == []
+    assert stats["duplicates"] == 1
+
+
 def test_build_report_splits_logged_by_pipeline():
     stats = {"scanned": 3, "logged": 3, "duplicates": 0, "irrelevant": 0, "uncertain": 0,
              "errors": 0, "logged_by_pipeline": {"palomar": 2, "ariadne": 1}}
